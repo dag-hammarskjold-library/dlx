@@ -1129,6 +1129,47 @@ def test_list_attached(db, bibs, auths):
     assert auth.list_attached()[0].id == 1
     assert auth.list_attached()[1].id == 2
 
+def test_update_attached_records_refreshes_stored_values(db):
+    from dlx.marc import Bib, Auth
+
+    auth = Auth().set('150', 'a', 'original heading').commit()
+    bib = Bib().set('650', 'a', auth.id).commit()
+
+    # simulate a record that was serialized with the linked value stored
+    stored = Bib.from_id(bib.id)
+    stored.get_field('650').get_subfield('a')._value = 'original heading'
+    stored.commit()
+
+    auth.set('150', 'a', 'revised heading').commit()
+
+    updated = Bib.from_id(bib.id).get_field('650').get_subfield('a')
+    assert updated._value == 'revised heading'
+    assert updated.value == 'revised heading'
+
+def test_update_attached_records_mutual_authority_links(db):
+    from dlx.marc import Auth
+
+    auth = Auth().set('150', 'a', 'one').commit()
+    related = Auth().set('150', 'a', 'two').set('550', 'a', auth.id).commit()
+    auth.set('550', 'a', related.id).commit()
+
+    auth.heading_field.tag = '100'
+    auth.commit()
+
+    # 550 on the mutually-linked auth should have been re-tagged as 500
+    updated = Auth.from_id(related.id)
+    assert updated.get_field('500')
+    assert updated.get_field('550') is None
+
+def test_auth_lookup_cache_refreshed_on_commit(db):
+    from dlx.marc import Auth
+
+    auth = Auth().set('150', 'a', 'old value').commit()
+    assert Auth.lookup(auth.id, 'a') == 'old value'
+
+    auth.set('150', 'a', 'new value').commit()
+    assert Auth.lookup(auth.id, 'a') == 'new value'
+
 def test_resolve_ambiguous(db):
     from dlx.marc import Bib, Auth, AmbiguousAuthValue, Literal
 

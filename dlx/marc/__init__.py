@@ -1124,7 +1124,7 @@ class Marc(object):
                     key = f'authcache:{self.id}'  
                     cache[key] = json.dumps(data)
                 else:
-                    Auth._cache.setdefault(self.id, data)
+                    Auth._cache[self.id] = data
 
                 # redis xref cache
                 if cache := DB.cache:
@@ -1159,10 +1159,12 @@ class Marc(object):
                 for record in auth.list_attached():
                     def do_update():
                         try:
-                            if isinstance(record, Auth) and auth.id in [x.id for x in record.list_attached(usage_type='auth')]:
-                                # prevent feedback loops
-                                record.commit(user=auth.user, auth_check=False, update_attached=False)
-                                return
+                            # for mutual authority links, update the linked record but
+                            # don't trigger another round of attached-record updates
+                            propagate = not (
+                                isinstance(record, Auth)
+                                and auth.id in [x.id for x in record.list_attached(usage_type='auth')]
+                            )
 
                             # if the heading field tag changed, change the tag in linked record
                             if self.heading_field.tag != Auth(previous_state).heading_field.tag:
@@ -1196,7 +1198,13 @@ class Marc(object):
                                         for code in codes_added:
                                             linked_field.subfields.append(Linked(code, self.id))
 
-                            record.commit(user=auth.user, auth_check=False)
+                            # refresh the cached value of any subfield linked to this auth
+                            for linked_field in record.datafields:
+                                for subfield in linked_field.subfields:
+                                    if getattr(subfield, 'xref', None) == self.id:
+                                        subfield._value = self.heading_value(subfield.code)
+
+                            record.commit(user=auth.user, auth_check=False, update_attached=propagate)
                         except Exception as err:
                             LOGGER.exception(err)
                             raise err
