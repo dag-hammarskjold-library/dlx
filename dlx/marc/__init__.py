@@ -326,6 +326,7 @@ class MarcSet():
 
     def __init__(self):
         self.records = [] # records # can be any type of iterable
+        self._count = 0
 
     @property
     def count(self):
@@ -338,20 +339,22 @@ class MarcSet():
                 self._count = next(self.handle.aggregate(count_ag, **kwargs), {}).get('c') or 0
             else:
                 # regular query document
-                if args[0] or kwargs.get('skip') or kwargs.get('limit'):
-                    kwargs.pop('sort', None) # remove sort param if exists. count doesn't work with sort
-                    kwargs['collation'] = None if DB.database_name == 'testing' else Config.marc_index_default_collation # param not supported in mongomock as of 4.1.2
-                    self._count = self.handle.count_documents(*args, **kwargs)
-                else:
-                    # no criteria
-                    self._count = self.handle.estimated_document_count()
+                kwargs.pop('sort', None) # remove sort param if exists. count doesn't work with sort
+                kwargs['collation'] = None if DB.database_name == 'testing' else Config.marc_index_default_collation # param not supported in mongomock as of 4.1.2
+                self._count = self.handle.count_documents(*args, **kwargs)
 
-            return self._count
+            return int(self._count)
         else:
-            return len(self.records)
+            return int(len(self.records))
 
     @count.setter
     def count(self, val):
+        if isinstance(val, bool) or not isinstance(val, int):
+            raise TypeError('count must be an int')
+
+        if val < 0:
+            raise ValueError('count cannot be negative')
+
         self._count = val
 
     def cache(self):
