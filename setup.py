@@ -1,4 +1,4 @@
-version = '1.6.3.dev'
+version = '1.6.4'
 
 import sys
 from setuptools import setup, find_packages
