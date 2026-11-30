@@ -1174,16 +1174,29 @@ class Marc(object):
                                             new_tag = field.tag[0] + self.heading_field.tag[1:]
                                             field.tag = new_tag
 
-                            # Consolidate all of the previous add/remove subfield methods and apply one
-                            # explicit repopulation from the source auth.
-                            corrected_linked_subfields= []
-                            for ssf in self.heading_field.subfields:
-                                corrected_linked_subfields.append(Linked(ssf.code, self.id, ssf.value))
+                            # if any subfields have been deleted, delete them from the linked record
+                            codes_removed = []
+
+                            for subfield in Auth(previous_state).heading_field.subfields:   
+                                if subfield.code not in [x.code for x in self.heading_field.subfields]:
+                                    codes_removed.append(subfield.code)
 
                             for linked_field in record.datafields:
-                                if self.id in [x.xref for x in [y for y in linked_field.subfields if hasattr(y, "xref")]]:
-                                    linked_field.subfields = corrected_linked_subfields
+                                if self.id in [x.xref for x in [y for y in linked_field.subfields if hasattr(y, 'xref')]]:                                        
+                                    linked_field.subfields = [x for x in linked_field.subfields if x.code not in codes_removed]
 
+                            # if any subfields have been added, add them to the linked record
+                            codes_added = []
+
+                            for subfield in self.heading_field.subfields:  
+                                if subfield.code not in [x.code for x in Auth(previous_state).heading_field.subfields]:
+                                    codes_added.append(subfield.code)
+                                    
+                            if codes_added:
+                                for linked_field in record.datafields:
+                                    if self.id in [x.xref for x in [y for y in linked_field.subfields if hasattr(y, 'xref')]]: 
+                                        for code in codes_added:
+                                            linked_field.subfields.append(Linked(code, self.id))
 
                             # refresh the cached value of any subfield linked to this auth
                             for linked_field in record.datafields:
